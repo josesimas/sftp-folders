@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SFTP Folders
+Comment=Mount FTP and SFTP servers as a drive
+Exec=sftp-folders mount
+Icon=network-server
+Terminal=false
+Categories=Network;FileTransfer;

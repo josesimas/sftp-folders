@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Setup program for SFTP Folders: installs WinFsp when it is missing (or
+  older than the copy carried here), then SFTP Folders itself.
+  Build with packaging/windows/build.ps1.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
+  <Bundle Name="SFTP Folders"
+          Manufacturer="SFTP Folders"
+          Version="$(var.Version)"
+          UpgradeCode="b83c1e7a-41d5-4f0e-9a66-2d7c5e0f9b13">
+    <BootstrapperApplication>
+      <!-- An empty LicenseUrl gives the plain theme with no licence page. -->
+      <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense" LicenseUrl="" />
+    </BootstrapperApplication>
+
+    <Chain>
+      <!-- Skipped automatically when the same or a newer WinFsp is installed.
+           Permanent: other programs may depend on WinFsp, so removing SFTP
+           Folders leaves it in place. Visible: it keeps its own entry in
+           "Installed apps", from where it can be removed. -->
+      <MsiPackage Id="WinFsp" SourceFile="$(var.WinFspMsi)"
+                  Permanent="yes" Visible="yes" />
+      <MsiPackage Id="SftpFolders" SourceFile="$(var.AppMsi)" />
+    </Chain>
+  </Bundle>
+</Wix>

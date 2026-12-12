@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/sf-config",
+    "crates/sf-core",
+    "crates/sf-mount",
+    "crates/sf-remote",
+    "crates/sf-ui",
+    "crates/sftp-folders",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+repository = "https://github.com/josesimas/sftp-folders"
+
+[workspace.dependencies]
+sf-config = { path = "crates/sf-config" }
+sf-core = { path = "crates/sf-core" }
+sf-mount = { path = "crates/sf-mount" }
+sf-remote = { path = "crates/sf-remote" }
+sf-ui = { path = "crates/sf-ui" }
+
+anyhow = "1"
+clap = { version = "4.6", features = ["derive", "env"] }
+directories = "6"
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+thiserror = "2"
+toml = "1.2"
+uuid = { version = "1", features = ["v4"] }

@@ -1,0 +1,50 @@
+# Throwaway servers for the integration tests. Bound to localhost only.
+#
+#   docker compose -f tests/docker-compose.yml up -d
+#   $env:SF_TEST_SFTP = "127.0.0.1:2222"      # PowerShell
+#   $env:SF_TEST_FTP = "127.0.0.1:2121"       # pure-ftpd: MLSD, MFMT, TLS
+#   $env:SF_TEST_FTP_LIST = "127.0.0.1:2122"  # vsftpd: plain LIST only
+#   cargo test --workspace
+#   docker compose -f tests/docker-compose.yml down -v
+#
+# Tests whose variable is not set skip themselves.
+services:
+  sshd:
+    image: lscr.io/linuxserver/openssh-server:latest
+    environment:
+      PASSWORD_ACCESS: "true"
+      USER_NAME: tester
+      USER_PASSWORD: testpass
+    ports:
+      - "127.0.0.1:2222:2222"
+
+  # Modern server: MLSD/MLST, MFMT, and explicit TLS with a self-signed
+  # certificate generated at start-up.
+  pureftpd:
+    image: stilliard/pure-ftpd:latest
+    environment:
+      PUBLICHOST: 127.0.0.1
+      FTP_USER_NAME: tester
+      FTP_USER_PASS: testpass
+      FTP_USER_HOME: /home/tester
+      FTP_PASSIVE_PORTS: "30000:30009"
+      # --dontresolve: without it every login waits on a reverse DNS lookup.
+      ADDED_FLAGS: "--tls=1 --dontresolve"
+      TLS_CN: localhost
+      TLS_ORG: sftp-folders-tests
+      TLS_C: XX
+    ports:
+      - "127.0.0.1:2121:21"
+      - "127.0.0.1:30000-30009:30000-30009"
+
+  # Old-style server without MLSD, to exercise LIST parsing.
+  vsftpd:
+    image: delfer/alpine-ftp-server:latest
+    environment:
+      USERS: "tester|testpass"
+      ADDRESS: 127.0.0.1
+      MIN_PORT: "21100"
+      MAX_PORT: "21110"
+    ports:
+      - "127.0.0.1:2122:21"
+      - "127.0.0.1:21100-21110:21100-21110"

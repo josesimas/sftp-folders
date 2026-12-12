@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Installer for SFTP Folders. Build with packaging/windows/build.ps1.
+
+  WinFsp (the driver that makes the drive possible) is required. This MSI
+  does not contain it: on its own it refuses to run without WinFsp and says
+  how to get it. The setup program (bundle.wxs) installs WinFsp first.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="SFTP Folders"
+           Manufacturer="SFTP Folders"
+           Version="$(var.Version)"
+           UpgradeCode="6c0f3d51-6f2b-4d0e-9c0b-7a8e3f5b2d41"
+           Scope="perMachine">
+    <SummaryInformation Description="FTP and SFTP servers as folders of a drive" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- WinFsp is a 32-bit installer: its key lives in the 32-bit view. -->
+    <Property Id="WINFSPDIR">
+      <RegistrySearch Id="WinFspInstallDir" Root="HKLM" Key="SOFTWARE\WinFsp"
+                      Name="InstallDir" Type="raw" Bitness="always32" />
+    </Property>
+    <Launch Condition="Installed OR WINFSPDIR"
+            Message="SFTP Folders needs WinFsp. Install it first (winget install WinFsp.WinFsp, or from https://winfsp.dev) and run this installer again, or use the SFTP Folders setup program, which installs both." />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="SFTP Folders" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <ComponentGroup Id="Program" Directory="INSTALLFOLDER">
+      <!-- Command-line program, on PATH. -->
+      <Component>
+        <File Source="$(var.BinDir)\sftp-folders.exe" />
+        <Environment Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set"
+                     System="yes" Permanent="no" />
+      </Component>
+      <!-- The same program without a console window; this is what the Start
+           menu, the context menu and start-at-login run. -->
+      <Component>
+        <File Id="GuiExe" Source="$(var.BinDir)\sftp-foldersw.exe" KeyPath="yes">
+          <Shortcut Name="SFTP Folders" Directory="ProgramMenuFolder"
+                    Arguments="mount --tray" Advertise="yes"
+                    Description="Mount FTP and SFTP servers as a drive" />
+        </File>
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="SFTP Folders">
+      <ComponentGroupRef Id="Program" />
+    </Feature>
+  </Package>
+</Wix>

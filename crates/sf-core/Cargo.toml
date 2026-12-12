@@ -1,0 +1,19 @@
+[package]
+name = "sf-core"
+description = "Platform-neutral virtual filesystem for sftp-folders"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sf-config.workspace = true
+sf-remote.workspace = true
+
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt", "sync", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

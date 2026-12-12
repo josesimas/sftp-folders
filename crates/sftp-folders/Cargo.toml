@@ -1,0 +1,61 @@
+[package]
+name = "sftp-folders"
+description = "An FTP/SFTP client that behaves like a hard drive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "sftp_folders"
+
+[[bin]]
+name = "sftp-folders"
+path = "src/main.rs"
+
+[[bin]]
+name = "sftp-foldersw"
+path = "src/bin/sftp-foldersw.rs"
+
+[dependencies]
+sf-config.workspace = true
+sf-core.workspace = true
+sf-mount.workspace = true
+sf-remote.workspace = true
+sf-ui.workspace = true
+
+anyhow.workspace = true
+async-trait = "0.1"
+clap.workspace = true
+rpassword = "7.5.5"
+tokio = { version = "1", features = ["rt-multi-thread", "signal", "sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+[target.'cfg(windows)'.dependencies]
+tray-icon = { version = "0.28", default-features = false }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+winreg = "0.56"
+
+# Makes the linker delay-load the WinFsp DLL; see build.rs.
+[target.'cfg(windows)'.build-dependencies]
+winfsp = "0.13.2"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# `cargo deb -p sftp-folders` (cargo-deb) builds the Debian/Ubuntu package.
+[package.metadata.deb]
+name = "sftp-folders"
+maintainer = "SFTP Folders contributors"
+section = "net"
+depends = "$auto, fuse3"
+extended-description = """\
+Shows FTP and SFTP servers as folders of a mounted drive. \
+Creating a folder in the drive sets up a new connection; \
+opening one connects."""
+assets = [
+    ["target/release/sftp-folders", "usr/bin/", "755"],
+    ["../../packaging/linux/sftp-folders.desktop", "usr/share/applications/", "644"],
+    ["../../README.md", "usr/share/doc/sftp-folders/README.md", "644"],
+]

@@ -1,0 +1,40 @@
+[package]
+name = "sf-remote"
+description = "Remote filesystem trait with SFTP and FTP backends for sftp-folders"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sf-config.workspace = true
+
+async-trait = "0.1"
+futures = "0.3"
+# `ring` instead of the default aws-lc-rs, which needs NASM to build on Windows.
+russh = { version = "0.66", default-features = false, features = [
+    "ring",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "flate2",
+    "hash-sha1",
+    "kex-dh",
+    "kex-ecdh",
+    "key-ecdsa",
+    "key-encryption",
+    "key-rsa",
+] }
+russh-sftp = "4"
+thiserror.workspace = true
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros", "fs", "io-util"] }
+tracing = "0.1"
+suppaftp = { version = "13.1.0", features = ["deprecated", "tokio-rustls-ring"] }
+tempfile.workspace = true
+webpki-roots = "1.0.12"
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread"] }

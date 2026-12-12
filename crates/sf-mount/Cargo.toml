@@ -1,0 +1,22 @@
+[package]
+name = "sf-mount"
+description = "Mounts the sftp-folders virtual drive (WinFsp on Windows, FUSE elsewhere)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sf-core.workspace = true
+
+thiserror.workspace = true
+tokio = { version = "1", features = ["rt"] }
+tracing = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_System_Registry", "Win32_System_LibraryLoader", "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_UI_Shell"] }
+winfsp = "0.13.2"
+
+[target.'cfg(unix)'.dependencies]
+fuser = { version = "0.19", default-features = false }
+libc = "0.2"

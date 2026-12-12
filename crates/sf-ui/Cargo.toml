@@ -1,0 +1,18 @@
+[package]
+name = "sf-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Dialogs of sftp-folders: connection wizard and login prompts"
+
+[dependencies]
+async-trait = "0.1"
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+rfd = "0.18"
+serde = { workspace = true }
+serde_json = "1"
+sf-config = { workspace = true }
+sf-remote = { workspace = true }
+tokio = { version = "1", features = ["rt"] }
+tracing = "0.1"
