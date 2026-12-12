@@ -76,6 +76,10 @@ impl RunState {
     pub fn create(config: &Path, mount_point: &str) -> Result<Self> {
         let (state, stop) = files(config);
         let _ = std::fs::remove_file(&stop); // left over from a crash
+        // On a first run nothing has created the configuration folder yet.
+        if let Some(dir) = state.parent() {
+            std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+        }
         std::fs::write(&state, format!("{}\n{mount_point}\n", std::process::id()))
             .with_context(|| format!("writing {}", state.display()))?;
         Ok(Self { state, stop })

@@ -479,6 +479,9 @@ impl FileSystemContext for DriveFs {
             return Ok(());
         }
         let path = context.path();
+        if path.is_server() && path.server().is_some_and(|name| self.vfs.is_pending(name)) {
+            return Ok(()); // a new folder that never became a connection
+        }
         if path.is_root() || path.is_server() {
             return Err(status(STATUS_ACCESS_DENIED));
         }

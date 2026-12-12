@@ -284,7 +284,8 @@ impl Vfs {
         self.config_seen.lock().unwrap().modified = modified_time(&path);
     }
 
-    fn is_pending(&self, name: &str) -> bool {
+    /// Whether `name` is a new root folder that is not a connection yet.
+    pub fn is_pending(&self, name: &str) -> bool {
         let name = name.to_lowercase();
         self.pending
             .lock()
