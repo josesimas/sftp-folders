@@ -3,6 +3,8 @@
 
 mod autostart;
 mod console;
+mod explorer;
+mod parent;
 mod run_state;
 mod setup;
 mod shell;
@@ -85,6 +87,14 @@ enum Command {
         /// so that a window opened for it shows the error.
         #[arg(long, hide = true)]
         keep_open: bool,
+    },
+    /// Go up from a folder of the mounted drive. In a connection's own
+    /// folder this moves its starting directory up one level on the server.
+    /// This is how the file manager's "Go to parent" calls it.
+    Parent {
+        /// The folder, e.g. `S:\Work\www`.
+        #[arg(long)]
+        path: PathBuf,
     },
     /// Mount the drive and serve it until Ctrl-C or `unmount`.
     Mount(MountArgs),
@@ -307,6 +317,7 @@ pub fn run() -> Result<()> {
             window,
             keep_open,
         } => ssh_session(&store, &path, name, folder, window, keep_open)?,
+        Command::Parent { path: folder } => parent::go_to_parent(&store, &path, &folder)?,
         Command::Mount(args) => mount(store, &path, args)?,
         Command::Unmount => run_state::unmount(&path)?,
         Command::Status => {
@@ -497,6 +508,18 @@ fn mount(store: ConfigStore, config_path: &Path, args: MountArgs) -> Result<()> 
         tracing::warn!("could not add the context menu entry: {e}");
     }
     let state = run_state::RunState::create(config_path, &mount_point)?;
+    {
+        // Where each connection started, for "Go to parent".
+        let config_path = config_path.to_owned();
+        let dirs = std::sync::Mutex::new(std::collections::BTreeMap::new());
+        vfs.set_connect_listener(move |profile, dir| {
+            let mut dirs = dirs.lock().unwrap();
+            dirs.insert(profile.id.clone(), dir.to_owned());
+            if let Err(e) = run_state::write_start_dirs(&config_path, dirs.iter()) {
+                tracing::warn!("could not record the connection's directory: {e}");
+            }
+        });
+    }
     println!("Mounted at {mount_point}  (Ctrl-C to unmount)");
 
     // Three ways to stop: Ctrl-C, `sftp-folders unmount`, the tray menu.

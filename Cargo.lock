@@ -4129,6 +4129,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tray-icon",
+ "windows 0.62.2",
  "windows-sys 0.101.0",
  "winfsp",
  "winreg",

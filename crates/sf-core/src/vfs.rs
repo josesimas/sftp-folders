@@ -102,17 +102,29 @@ struct Slot {
     cache: Mutex<Cache>,
 }
 
+/// The server directory a connection's folder shows: the configured one,
+/// or else where the session started. Taken from the profile each time, so
+/// changing the starting directory needs no new connection.
+fn root_dir(profile: &Profile, fs: &dyn RemoteFs) -> String {
+    profile
+        .initial_path
+        .clone()
+        .unwrap_or_else(|| fs.initial_dir().to_owned())
+}
+
 /// A live connection, as handed to one operation.
 #[derive(Clone)]
 pub(crate) struct Conn {
     pub fs: Arc<dyn RemoteFs>,
     slot: Arc<Slot>,
+    /// See [`root_dir`].
+    root: String,
 }
 
 impl Conn {
     /// The server path a drive path maps to.
     pub fn remote(&self, path: &VPath) -> String {
-        path.remote(self.fs.initial_dir())
+        path.remote(&self.root)
     }
 
     fn cache(&self) -> std::sync::MutexGuard<'_, Cache> {
@@ -146,6 +158,8 @@ macro_rules! on_conn {
     }};
 }
 
+type ConnectListener = dyn Fn(&Profile, &str) + Send + Sync;
+
 pub struct Vfs {
     store: RwLock<ConfigStore>,
     connector: Arc<dyn Connector>,
@@ -156,6 +170,9 @@ pub struct Vfs {
     setup: RwLock<Option<Arc<dyn Setup>>>,
     /// Called when the set of root folders changes behind the OS's back.
     root_listener: RwLock<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// Called with a profile and its session's starting directory after
+    /// each successful connection.
+    connect_listener: RwLock<Option<Arc<ConnectListener>>>,
     pending: Mutex<Vec<Pending>>,
     next_pending_id: AtomicU64,
     config_seen: Mutex<ConfigSeen>,
@@ -193,6 +210,7 @@ impl Vfs {
             me: me.clone(),
             setup: RwLock::new(None),
             root_listener: RwLock::new(None),
+            connect_listener: RwLock::new(None),
             pending: Mutex::default(),
             next_pending_id: AtomicU64::new(1),
             config_seen: Mutex::new(config_seen),
@@ -208,6 +226,12 @@ impl Vfs {
     /// renamed without the OS having asked for it.
     pub fn set_root_listener(&self, listener: impl Fn() + Send + Sync + 'static) {
         *self.root_listener.write().unwrap() = Some(Arc::new(listener));
+    }
+
+    /// Registers a callback for each new connection, with the directory its
+    /// session started in (the user's home, unless one was configured).
+    pub fn set_connect_listener(&self, listener: impl Fn(&Profile, &str) + Send + Sync + 'static) {
+        *self.connect_listener.write().unwrap() = Some(Arc::new(listener));
     }
 
     fn root_changed(&self) {
@@ -243,7 +267,8 @@ impl Vfs {
         };
 
         // Connections whose settings changed, or that are gone, must not be
-        // reused. A mere rename keeps its connection.
+        // reused. A rename or another starting directory keeps its
+        // connection: neither changes how it connects.
         let stale: Vec<Arc<Slot>> = {
             let old = self.store.read().unwrap();
             let mut slots = self.slots.lock().unwrap();
@@ -253,6 +278,7 @@ impl Vfs {
                     Some(after) => {
                         let mut renamed = (*before).clone();
                         renamed.name = after.name.clone();
+                        renamed.initial_path = after.initial_path.clone();
                         renamed != *after
                     }
                     None => true,
@@ -374,6 +400,7 @@ impl Vfs {
         match &*state {
             State::Connected(fs) if fs.is_connected() => {
                 return Ok(Conn {
+                    root: root_dir(&profile, fs.as_ref()),
                     fs: fs.clone(),
                     slot: slot.clone(),
                 });
@@ -391,7 +418,15 @@ impl Vfs {
                 slot.cache.lock().unwrap().clear();
                 *state = State::Connected(fs.clone());
                 drop(state);
-                Ok(Conn { fs, slot })
+                let listener = self.connect_listener.read().unwrap().clone();
+                if let Some(listener) = listener {
+                    listener(&profile, fs.initial_dir());
+                }
+                Ok(Conn {
+                    root: root_dir(&profile, fs.as_ref()),
+                    fs,
+                    slot,
+                })
             }
             Err(error) => {
                 warn!(server = %profile.name, %error, "connection failed");
@@ -549,7 +584,7 @@ impl Vfs {
         let slot = self.slot(&profile.id);
         let state = slot.state.lock().await;
         if let State::Connected(fs) = &*state {
-            let remote = path.remote(fs.initial_dir());
+            let remote = path.remote(&root_dir(&profile, fs.as_ref()));
             slot.cache.lock().unwrap().invalidate(&remote);
         }
     }
@@ -728,7 +763,7 @@ impl Vfs {
                 _ => return None,
             }
         };
-        fs.space(&path.remote(fs.initial_dir()))
+        fs.space(&path.remote(&root_dir(&profile, fs.as_ref())))
             .await
             .ok()
             .flatten()

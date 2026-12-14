@@ -629,3 +629,35 @@ async fn outside_configuration_changes_are_picked_up() {
     assert_eq!(f.servers.connects(), 3);
     assert_eq!(f.vfs.stat(&p("/Home")).await, Err(RemoteError::NotFound));
 }
+
+#[tokio::test]
+async fn changing_the_starting_directory_keeps_the_connection() {
+    let (f, _setup) = setup_fixture(None, Duration::ZERO);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    {
+        let seen = seen.clone();
+        f.vfs.set_connect_listener(move |profile, dir| {
+            seen.lock()
+                .unwrap()
+                .push((profile.name.clone(), dir.to_owned()))
+        });
+    }
+    let path = f.vfs.with_store(|s| s.path().to_owned());
+    f.vfs.with_store(|s| s.save()).unwrap();
+    f.vfs.create_dir(&p("/Work/sub")).await.unwrap();
+    write_file(&f.vfs, "/Work/sub/a.txt", b"one").await;
+    assert_eq!(f.servers.connects(), 1);
+    assert_eq!(*seen.lock().unwrap(), [("Work".to_owned(), "/".to_owned())]);
+
+    // "Go to parent" and back down, as another program would do it.
+    tokio::time::sleep(Duration::from_millis(20)).await; // a newer mtime
+    let mut edited = ConfigStore::load(&path).unwrap();
+    let mut work = edited.get("Work").unwrap().clone();
+    work.initial_path = Some("/sub".into());
+    edited.update(work).unwrap();
+    edited.save().unwrap();
+
+    assert_eq!(f.vfs.stat(&p("/Work/a.txt")).await.unwrap().size, 3);
+    assert_eq!(f.servers.connects(), 1, "no new connection");
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}

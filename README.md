@@ -46,6 +46,12 @@ In the mounted drive:
   client (`ssh`), which is part of Windows 10/11. OpenSSH asks for the
   password itself; the one in the keychain is not passed to it. From a
   terminal: `sftp-folders ssh NAME`.
+- **Go to parent:** right-click the empty space inside a connection's folder
+  (Windows). In a subfolder it goes up one folder in the same window. In
+  the connection's own folder it goes up on the server: the connection now
+  starts in the parent directory (`/home/me` becomes `/home`), without
+  reconnecting. The starting directory can be set back in *Connection
+  settings...*.
 - Deleting a root folder is refused on purpose: it would be too easy to lose a
   connection by accident. Files on a server are deleted normally.
 

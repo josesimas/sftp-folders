@@ -15,6 +15,12 @@ pub struct RunState {
     stop: PathBuf,
 }
 
+/// The server directory each connection's session started in, one
+/// `<profile id>\t<directory>` per line, kept while the drive is mounted.
+fn dirs_file(config: &Path) -> PathBuf {
+    config.with_file_name("connections.state")
+}
+
 fn files(config: &Path) -> (PathBuf, PathBuf) {
     (
         config.with_file_name("mount.state"),
@@ -93,6 +99,7 @@ impl RunState {
 
 impl Drop for RunState {
     fn drop(&mut self) {
+        let _ = std::fs::remove_file(dirs_file(&self.state));
         let _ = std::fs::remove_file(&self.stop);
         let _ = std::fs::remove_file(&self.state);
     }
@@ -122,4 +129,30 @@ pub fn unmount(config: &Path) -> Result<()> {
 /// Where the drive is mounted, for `sftp-folders status`.
 pub fn mounted_at(config: &Path) -> Option<String> {
     running(config).map(|(_, mount_point)| mount_point)
+}
+
+/// Records the directories connections started in, for [`start_dir`]; the
+/// mounting process calls it after each connection with all it knows.
+pub fn write_start_dirs<'a>(
+    config: &Path,
+    dirs: impl IntoIterator<Item = (&'a String, &'a String)>,
+) -> std::io::Result<()> {
+    let text: String = dirs
+        .into_iter()
+        .map(|(id, dir)| format!("{id}\t{dir}\n"))
+        .collect();
+    std::fs::write(dirs_file(config), text)
+}
+
+/// The server directory a connection's session started in, if the drive is
+/// mounted and has connected it since.
+pub fn start_dir(config: &Path, profile_id: &str) -> Option<String> {
+    running(config)?;
+    std::fs::read_to_string(dirs_file(config))
+        .ok()?
+        .lines()
+        .find_map(|line| {
+            let (id, dir) = line.split_once('\t')?;
+            (id == profile_id).then(|| dir.to_owned())
+        })
 }
