@@ -12,6 +12,7 @@
 mod form;
 mod prompter;
 mod prompts;
+mod text_field;
 
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};

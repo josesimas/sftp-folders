@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use eframe::egui;
 use sf_config::{FtpSecurity, Profile, Protocol, SftpAuth};
 
+use crate::text_field::text_field;
 use crate::{Dialog, Response};
 
 const STEPS: [&str; 3] = ["Server", "Sign in", "Options"];
@@ -236,11 +237,11 @@ impl Form {
 
     fn server_section(&mut self, ui: &mut egui::Ui) {
         Self::row(ui, "Folder name", |ui| {
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut self.name)
+            let field = text_field(ui, &mut self.name, false, |field| {
+                field
                     .hint_text("as shown in the drive")
-                    .desired_width(f32::INFINITY),
-            );
+                    .desired_width(f32::INFINITY)
+            });
             if self.first_frame && self.name.is_empty() {
                 field.request_focus();
             }
@@ -251,20 +252,17 @@ impl Form {
         });
         Self::row(ui, "Server", |ui| {
             let port_hint = self.default_port().to_string();
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut self.host)
-                    .hint_text("example.com")
-                    .desired_width(ui.available_width() - 104.0),
-            );
+            let width = ui.available_width() - 104.0;
+            let field = text_field(ui, &mut self.host, false, |field| {
+                field.hint_text("example.com").desired_width(width)
+            });
             if self.first_frame && !self.name.is_empty() && self.host.is_empty() {
                 field.request_focus();
             }
             ui.label("Port");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.port)
-                    .hint_text(port_hint)
-                    .desired_width(f32::INFINITY),
-            )
+            text_field(ui, &mut self.port, false, |field| {
+                field.hint_text(port_hint).desired_width(f32::INFINITY)
+            })
             .on_hover_text("Leave empty for the default");
         });
         if self.protocol == Protocol::Ftp {
@@ -296,11 +294,9 @@ impl Form {
             ""
         };
         Self::row(ui, "User name", |ui| {
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut self.username)
-                    .hint_text(user_hint)
-                    .desired_width(f32::INFINITY),
-            );
+            let field = text_field(ui, &mut self.username, false, |field| {
+                field.hint_text(user_hint).desired_width(f32::INFINITY)
+            });
             if self.first_frame && self.is_new {
                 field.request_focus();
             }
@@ -327,9 +323,9 @@ impl Form {
                             self.key_path = path.display().to_string();
                         }
                     }
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.key_path).desired_width(f32::INFINITY),
-                    );
+                    text_field(ui, &mut self.key_path, false, |field| {
+                        field.desired_width(f32::INFINITY)
+                    });
                 });
             }
         }
@@ -340,12 +336,9 @@ impl Form {
                 "leave empty to be asked when connecting"
             };
             Self::row(ui, label, |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.secret)
-                        .password(true)
-                        .hint_text(hint)
-                        .desired_width(f32::INFINITY),
-                );
+                text_field(ui, &mut self.secret, true, |field| {
+                    field.hint_text(hint).desired_width(f32::INFINITY)
+                });
             });
             Self::row(ui, "", |ui| {
                 ui.checkbox(&mut self.save_secret, "Remember it in the keychain");
@@ -364,15 +357,17 @@ impl Form {
 
     fn options_section(&mut self, ui: &mut egui::Ui) {
         Self::row(ui, "Folder on server", |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.initial_path)
+            text_field(ui, &mut self.initial_path, false, |field| {
+                field
                     .hint_text("/path - empty opens your home folder")
-                    .desired_width(f32::INFINITY),
-            );
+                    .desired_width(f32::INFINITY)
+            });
         });
         match self.protocol {
             Protocol::Sftp => Self::row(ui, "Keepalive", |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.keepalive).desired_width(48.0));
+                text_field(ui, &mut self.keepalive, false, |field| {
+                    field.desired_width(48.0)
+                });
                 ui.label("seconds between keepalives (0 = off)");
             }),
             Protocol::Ftp => {

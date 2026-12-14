@@ -2,6 +2,7 @@
 
 use eframe::egui;
 
+use crate::text_field::text_field;
 use crate::{Dialog, Question, Request, Response};
 
 pub(crate) fn dialog(request: Request) -> Box<dyn Dialog> {
@@ -93,11 +94,9 @@ impl Dialog for SecretDialog {
         ui.heading(format!("Connect to {}", self.profile_name));
         ui.add_space(6.0);
         ui.label(format!("{} for {}:", capitalized(&self.what), self.subject));
-        let field = ui.add(
-            egui::TextEdit::singleline(&mut self.secret)
-                .password(true)
-                .desired_width(f32::INFINITY),
-        );
+        let field = text_field(ui, &mut self.secret, true, |field| {
+            field.desired_width(f32::INFINITY)
+        });
         if self.first_frame {
             field.request_focus();
             self.first_frame = false;
@@ -215,11 +214,9 @@ impl Dialog for InteractiveDialog {
         ui.add_space(6.0);
         for (i, (question, answer)) in self.questions.iter().zip(&mut self.answers).enumerate() {
             ui.label(question.text.trim());
-            let field = ui.add(
-                egui::TextEdit::singleline(answer)
-                    .password(!question.echo)
-                    .desired_width(f32::INFINITY),
-            );
+            let field = text_field(ui, answer, !question.echo, |field| {
+                field.desired_width(f32::INFINITY)
+            });
             if i == 0 && self.first_frame {
                 field.request_focus();
             }
