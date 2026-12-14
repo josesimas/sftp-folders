@@ -1,7 +1,7 @@
 //! File-manager integration: the "Connection settings..." entry in the
 //! context menu of the drive's root folders, "SSH here" on every folder of
-//! the drive, and (Windows only) "Go to parent" in the background menu of
-//! the folders inside it.
+//! the drive and (on Windows) in the background menu of the folders inside
+//! it, and (Windows only) "Go to parent" in that background menu.
 //!
 //! On Windows these are per-user registry verbs for directories, limited by
 //! `AppliesTo` filters to folders inside the mounted drive. On Linux they
@@ -15,6 +15,9 @@ const VERB_KEY: &str = r"Software\Classes\Directory\shell\SftpFolders.Settings";
 #[cfg(windows)]
 const SSH_VERB_KEY: &str = r"Software\Classes\Directory\shell\SftpFolders.Ssh";
 /// On the background of an open folder, not on a folder icon.
+#[cfg(windows)]
+const SSH_BACKGROUND_VERB_KEY: &str =
+    r"Software\Classes\Directory\Background\shell\SftpFolders.Ssh";
 #[cfg(windows)]
 const PARENT_VERB_KEY: &str = r"Software\Classes\Directory\Background\shell\SftpFolders.Parent";
 
@@ -67,13 +70,21 @@ pub fn register(mount_point: &str, config: &Path) -> std::io::Result<()> {
         format!(r#"System.ItemPathDisplay:~<"{mount_point}\""#),
         r#"ssh --window --path "%1""#,
     )?;
-    // In every folder of the drive but its root.
+    // The background menus of every folder of the drive but its root,
+    // where `%V` is the open folder.
+    let inside = format!(
+        r#"System.ItemPathDisplay:~<"{mount_point}\" AND NOT System.ItemPathDisplay:="{mount_point}\""#
+    );
+    add(
+        SSH_BACKGROUND_VERB_KEY,
+        "SSH here",
+        inside.clone(),
+        r#"ssh --window --path "%V""#,
+    )?;
     add(
         PARENT_VERB_KEY,
         "Go to parent",
-        format!(
-            r#"System.ItemPathDisplay:~<"{mount_point}\" AND NOT System.ItemPathDisplay:="{mount_point}\""#
-        ),
+        inside,
         r#"parent --path "%V""#,
     )
 }
@@ -84,7 +95,12 @@ pub fn unregister() -> std::io::Result<()> {
     use winreg::enums::HKEY_CURRENT_USER;
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    for key in [VERB_KEY, SSH_VERB_KEY, PARENT_VERB_KEY] {
+    for key in [
+        VERB_KEY,
+        SSH_VERB_KEY,
+        SSH_BACKGROUND_VERB_KEY,
+        PARENT_VERB_KEY,
+    ] {
         match hkcu.delete_subkey_all(key) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
             _ => {}
