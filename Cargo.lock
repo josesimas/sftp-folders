@@ -4065,7 +4065,7 @@ dependencies = [
 
 [[package]]
 name = "sf-config"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "directories",
  "keyring",
@@ -4078,7 +4078,7 @@ dependencies = [
 
 [[package]]
 name = "sf-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "sf-config",
@@ -4090,7 +4090,7 @@ dependencies = [
 
 [[package]]
 name = "sf-menu"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "toml",
@@ -4100,7 +4100,7 @@ dependencies = [
 
 [[package]]
 name = "sf-mount"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "fuser",
  "libc",
@@ -4114,7 +4114,7 @@ dependencies = [
 
 [[package]]
 name = "sf-remote"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -4133,7 +4133,7 @@ dependencies = [
 
 [[package]]
 name = "sf-ui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "arboard",
  "async-trait",
@@ -4149,7 +4149,7 @@ dependencies = [
 
 [[package]]
 name = "sftp-folders"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "async-trait",
