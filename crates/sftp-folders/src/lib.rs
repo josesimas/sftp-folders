@@ -6,6 +6,7 @@ mod console;
 mod run_state;
 mod setup;
 mod shell;
+mod ssh;
 #[cfg(windows)]
 mod tray;
 
@@ -66,6 +67,24 @@ enum Command {
         /// This is how the file manager's context menu calls it.
         #[arg(long, conflicts_with = "name")]
         path: Option<PathBuf>,
+    },
+    /// Open an SSH session with an SFTP connection's settings.
+    Ssh {
+        /// Folder name of the connection.
+        #[arg(required_unless_present = "path")]
+        name: Option<String>,
+        /// A folder in the mounted drive, e.g. `S:\Work\www`: the session
+        /// starts in the matching remote directory. This is how the file
+        /// manager's "SSH here" calls it.
+        #[arg(long, conflicts_with = "name")]
+        path: Option<PathBuf>,
+        /// Open the session in a new terminal window.
+        #[arg(long)]
+        window: bool,
+        /// Wait for Enter before ending when the session could not start,
+        /// so that a window opened for it shows the error.
+        #[arg(long, hide = true)]
+        keep_open: bool,
     },
     /// Mount the drive and serve it until Ctrl-C or `unmount`.
     Mount(MountArgs),
@@ -282,6 +301,12 @@ pub fn run() -> Result<()> {
                 sf_mount::notify_folder_changed(&root.display().to_string());
             }
         }
+        Command::Ssh {
+            name,
+            path: folder,
+            window,
+            keep_open,
+        } => ssh_session(&store, &path, name, folder, window, keep_open)?,
         Command::Mount(args) => mount(store, &path, args)?,
         Command::Unmount => run_state::unmount(&path)?,
         Command::Status => {
@@ -304,6 +329,82 @@ pub fn run() -> Result<()> {
                 println!("The drive will no longer be mounted when you log in.");
             }
         },
+    }
+    Ok(())
+}
+
+/// `sftp-folders ssh`.
+fn ssh_session(
+    store: &ConfigStore,
+    config_path: &Path,
+    name: Option<String>,
+    folder: Option<PathBuf>,
+    window: bool,
+    keep_open: bool,
+) -> Result<()> {
+    let resolve = || -> Result<(Profile, Option<String>)> {
+        let (name, below) = match (&name, &folder) {
+            (Some(name), _) => (name.clone(), Vec::new()),
+            (None, Some(folder)) => {
+                let mount_point =
+                    run_state::mounted_at(config_path).context("the drive is not mounted")?;
+                ssh::locate(folder, &mount_point).with_context(|| {
+                    format!(
+                        "{} is not a folder of the drive at {mount_point}",
+                        folder.display()
+                    )
+                })?
+            }
+            (None, None) => unreachable!("clap requires one of them"),
+        };
+        let profile = store
+            .get(&name)
+            .with_context(|| format!("no connection named {name:?}"))?
+            .clone();
+        ssh::check(&profile)?;
+        let dir = ssh::remote_dir(&profile, &below);
+        Ok((profile, dir))
+    };
+
+    if window {
+        // Checked here so that a mistake is shown at once, not in a terminal.
+        resolve()?;
+        let mut args = vec!["ssh".to_owned()];
+        match (name, folder) {
+            (Some(name), _) => args.push(name),
+            (None, Some(folder)) => {
+                args.extend(["--path".to_owned(), folder.display().to_string()])
+            }
+            (None, None) => unreachable!("clap requires one of them"),
+        }
+        args.push("--keep-open".to_owned());
+        return ssh::open_window(config_path, &args);
+    }
+
+    if keep_open {
+        ssh::use_own_console();
+    }
+    let wait_for_enter = || {
+        eprintln!("Press Enter to close this window.");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    };
+    let known_hosts = config_path.with_file_name("known_hosts");
+    let code = match resolve()
+        .and_then(|(profile, dir)| ssh::run_here(&profile, dir.as_deref(), &known_hosts))
+    {
+        Ok(code) => code,
+        Err(e) if keep_open => {
+            eprintln!("Error: {e:#}");
+            wait_for_enter();
+            std::process::exit(1);
+        }
+        Err(e) => return Err(e),
+    };
+    if keep_open && ssh::failed(code) {
+        wait_for_enter();
+    }
+    if code != 0 {
+        std::process::exit(code);
     }
     Ok(())
 }

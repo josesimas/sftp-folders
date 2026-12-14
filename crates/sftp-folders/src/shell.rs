@@ -1,15 +1,18 @@
 //! File-manager integration: the "Connection settings..." entry in the
-//! context menu of the drive's root folders.
+//! context menu of the drive's root folders, and "SSH here" on every folder
+//! of the drive.
 //!
-//! On Windows this is a per-user registry verb for directories, limited by
-//! an `AppliesTo` filter to folders directly inside the mounted drive. On
-//! Linux it is a Nautilus script and a Dolphin service menu. Either way it
-//! exists only while the drive is mounted.
+//! On Windows these are per-user registry verbs for directories, limited by
+//! `AppliesTo` filters to folders inside the mounted drive. On Linux they
+//! are Nautilus scripts and a Dolphin service menu. Either way they exist
+//! only while the drive is mounted.
 
 use std::path::Path;
 
 #[cfg(windows)]
 const VERB_KEY: &str = r"Software\Classes\Directory\shell\SftpFolders.Settings";
+#[cfg(windows)]
+const SSH_VERB_KEY: &str = r"Software\Classes\Directory\shell\SftpFolders.Ssh";
 
 /// The executable the file manager should start: the windowless one when
 /// it is installed next to this one.
@@ -24,28 +27,41 @@ fn gui_exe() -> std::io::Result<std::path::PathBuf> {
     })
 }
 
-/// Adds the menu entry for folders in the root of `mount_point` (`S:`).
+/// Adds the menu entries for folders in `mount_point` (`S:`).
 #[cfg(windows)]
 pub fn register(mount_point: &str, config: &Path) -> std::io::Result<()> {
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let (verb, _) = hkcu.create_subkey(VERB_KEY)?;
-    verb.set_value("", &"Connection settings...")?;
+    let exe = gui_exe()?;
+    let add = |key: &str, label: &str, applies_to: String, args: &str| -> std::io::Result<()> {
+        let (verb, _) = hkcu.create_subkey(key)?;
+        verb.set_value("", &label)?;
+        verb.set_value("AppliesTo", &applies_to)?;
+        let (command, _) = verb.create_subkey("command")?;
+        command.set_value(
+            "",
+            &format!(
+                r#""{}" --config "{}" {args}"#,
+                exe.display(),
+                config.display()
+            ),
+        )
+    };
     // Only for items whose parent folder is the drive's root.
-    verb.set_value(
-        "AppliesTo",
-        &format!(r#"System.ItemFolderPathDisplay:="{mount_point}\""#),
+    add(
+        VERB_KEY,
+        "Connection settings...",
+        format!(r#"System.ItemFolderPathDisplay:="{mount_point}\""#),
+        r#"edit --path "%1""#,
     )?;
-    let (command, _) = verb.create_subkey("command")?;
-    command.set_value(
-        "",
-        &format!(
-            r#""{}" --config "{}" edit --path "%1""#,
-            gui_exe()?.display(),
-            config.display()
-        ),
+    // For every folder in the drive (`~<` is "starts with").
+    add(
+        SSH_VERB_KEY,
+        "SSH here",
+        format!(r#"System.ItemPathDisplay:~<"{mount_point}\""#),
+        r#"ssh --window --path "%1""#,
     )
 }
 
@@ -54,10 +70,14 @@ pub fn unregister() -> std::io::Result<()> {
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;
 
-    match RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(VERB_KEY) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    for key in [VERB_KEY, SSH_VERB_KEY] {
+        match hkcu.delete_subkey_all(key) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
     }
+    Ok(())
 }
 
 // ---- Linux: GNOME Files (Nautilus) and KDE Dolphin ----
@@ -75,10 +95,11 @@ fn data_home() -> Option<std::path::PathBuf> {
 }
 
 #[cfg(target_os = "linux")]
-fn menu_files() -> Option<[std::path::PathBuf; 2]> {
+fn menu_files() -> Option<[std::path::PathBuf; 3]> {
     let data = data_home()?;
     Some([
         data.join("nautilus/scripts/SFTP Folders - Connection settings"),
+        data.join("nautilus/scripts/SFTP Folders - SSH here"),
         data.join("kio/servicemenus/sftp-folders-settings.desktop"),
     ])
 }
@@ -106,11 +127,28 @@ fn settings_script(mount_point: &str, config: &Path) -> std::io::Result<String> 
     ))
 }
 
+/// A script that opens an SSH session in `$1` (or the current folder) if it
+/// is inside the drive, and is silent otherwise.
+#[cfg(target_os = "linux")]
+fn ssh_script(mount_point: &str, config: &Path) -> std::io::Result<String> {
+    let exe = std::env::current_exe()?;
+    Ok(format!(
+        "#!/bin/sh\n\
+         # Written by sftp-folders while its drive is mounted; removed at unmount.\n\
+         target=\"${{1:-$PWD}}\"\n\
+         case \"$target\" in {mount}/?*) ;; *) exit 0 ;; esac\n\
+         exec {exe} --config {config} ssh --window --path \"$target\"\n",
+        mount = sh_quote(mount_point.trim_end_matches('/')),
+        exe = sh_quote(&exe.display().to_string()),
+        config = sh_quote(&config.display().to_string()),
+    ))
+}
+
 #[cfg(target_os = "linux")]
 pub fn register(mount_point: &str, config: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
-    let Some([nautilus, dolphin]) = menu_files() else {
+    let Some([nautilus, nautilus_ssh, dolphin]) = menu_files() else {
         return Ok(());
     };
     let script = settings_script(mount_point, config)?;
@@ -122,30 +160,39 @@ pub fn register(mount_point: &str, config: &Path) -> std::io::Result<()> {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
     };
 
-    // Nautilus runs the script with the selected paths as arguments.
+    // Nautilus runs the scripts with the selected paths as arguments.
     write(&nautilus, &script)?;
-    // Dolphin wants a service menu; it calls the same script.
-    let desktop = format!(
-        "[Desktop Entry]\n\
-         Type=Service\n\
-         MimeType=inode/directory;\n\
-         Actions=settings\n\
-         \n\
-         [Desktop Action settings]\n\
-         Name=SFTP Folders: Connection settings...\n\
-         Icon=network-server\n\
-         Exec={} %f\n",
-        // Desktop-entry quoting: double quotes, with the specials escaped.
-        format_args!(
+    write(&nautilus_ssh, &ssh_script(mount_point, config)?)?;
+    // Desktop-entry quoting: double quotes, with the specials escaped.
+    let quoted = |path: &Path| {
+        format!(
             "\"{}\"",
-            nautilus
-                .display()
+            path.display()
                 .to_string()
                 .replace('\\', r"\\")
                 .replace('"', "\\\"")
                 .replace('$', r"\$")
                 .replace('`', r"\`")
-        ),
+        )
+    };
+    // Dolphin wants a service menu; it calls the same scripts.
+    let desktop = format!(
+        "[Desktop Entry]\n\
+         Type=Service\n\
+         MimeType=inode/directory;\n\
+         Actions=settings;ssh\n\
+         \n\
+         [Desktop Action settings]\n\
+         Name=SFTP Folders: Connection settings...\n\
+         Icon=network-server\n\
+         Exec={} %f\n\
+         \n\
+         [Desktop Action ssh]\n\
+         Name=SFTP Folders: SSH here\n\
+         Icon=utilities-terminal\n\
+         Exec={} %f\n",
+        quoted(&nautilus),
+        quoted(&nautilus_ssh),
     );
     write(&dolphin, &desktop)
 }

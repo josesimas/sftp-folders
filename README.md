@@ -40,6 +40,12 @@ In the mounted drive:
 - **Settings:** right-click a root folder and choose *Connection settings...*
   (on Windows 11 under *Show more options*). The dialog also deletes the
   connection. Renaming the folder renames the connection.
+- **SSH:** right-click any folder of an SFTP connection and choose *SSH here*.
+  A terminal window opens with an SSH session using the connection's host,
+  port, user and key, in the folder's remote directory. It needs the OpenSSH
+  client (`ssh`), which is part of Windows 10/11. OpenSSH asks for the
+  password itself; the one in the keychain is not passed to it. From a
+  terminal: `sftp-folders ssh NAME`.
 - Deleting a root folder is refused on purpose: it would be too easy to lose a
   connection by accident. Files on a server are deleted normally.
 
