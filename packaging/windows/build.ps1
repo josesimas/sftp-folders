@@ -22,7 +22,7 @@ $winfspTag = "v2.2"
 $winfspFile = "winfsp-2.2.26323.msi"
 $winfspSha256 = "36ce01f9eedbbe6842b7fb4bedc79d7d4f71983e8aceb6877b46a07b331c7e19"
 
-cargo build --release --manifest-path "$root\Cargo.toml" -p sftp-folders
+cargo build --release --manifest-path "$root\Cargo.toml" -p sftp-folders -p sf-menu
 if ($LASTEXITCODE -ne 0) { throw "the release build failed" }
 
 $version = (cargo metadata --no-deps --format-version 1 --manifest-path "$root\Cargo.toml" |

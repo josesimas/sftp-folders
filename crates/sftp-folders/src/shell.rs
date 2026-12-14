@@ -1,30 +1,38 @@
-//! File-manager integration: the "Connection settings..." entry in the
-//! context menu of the drive's root folders, "SSH here" on every folder of
-//! the drive and (on Windows) in the background menu of the folders inside
-//! it, and (Windows only) "Go to parent" in that background menu.
+//! File-manager integration: the context menu of the drive's folders.
 //!
-//! On Windows these are per-user registry verbs for directories, limited by
-//! `AppliesTo` filters to folders inside the mounted drive. On Linux they
-//! are Nautilus scripts and a Dolphin service menu. Either way they exist
-//! only while the drive is mounted.
+//! On Windows it is one "SFTP Folders" entry, on folder icons and in the
+//! background menu of open folders, whose submenu comes from a DLL Explorer
+//! loads (the `sf-menu` crate): registry verbs with `AppliesTo` filters
+//! cannot be limited to the drive in the background menu. On Linux the
+//! entries are Nautilus scripts and a Dolphin service menu. Either way they
+//! exist only while the drive is mounted.
 
 use std::path::Path;
 
+/// The menu on folder icons, and in the background menu of open folders.
 #[cfg(windows)]
-const VERB_KEY: &str = r"Software\Classes\Directory\shell\SftpFolders.Settings";
+const ITEM_VERB_KEY: &str = r"Software\Classes\Directory\shell\SftpFolders";
 #[cfg(windows)]
-const SSH_VERB_KEY: &str = r"Software\Classes\Directory\shell\SftpFolders.Ssh";
-/// On the background of an open folder, not on a folder icon.
-#[cfg(windows)]
-const SSH_BACKGROUND_VERB_KEY: &str =
-    r"Software\Classes\Directory\Background\shell\SftpFolders.Ssh";
-#[cfg(windows)]
-const PARENT_VERB_KEY: &str = r"Software\Classes\Directory\Background\shell\SftpFolders.Parent";
+const BACKGROUND_VERB_KEY: &str = r"Software\Classes\Directory\Background\shell\SftpFolders";
 
-/// The executable the file manager should start: the windowless one when
-/// it is installed next to this one.
+/// Separate entries of version 0.2.0, removed when found.
 #[cfg(windows)]
-fn gui_exe() -> std::io::Result<std::path::PathBuf> {
+const OLD_VERB_KEYS: [&str; 4] = [
+    r"Software\Classes\Directory\shell\SftpFolders.Settings",
+    r"Software\Classes\Directory\shell\SftpFolders.Ssh",
+    r"Software\Classes\Directory\Background\shell\SftpFolders.Ssh",
+    r"Software\Classes\Directory\Background\shell\SftpFolders.Parent",
+];
+
+#[cfg(windows)]
+fn clsid_key(clsid: &windows::core::GUID) -> String {
+    format!(r"Software\Classes\CLSID\{{{clsid:?}}}")
+}
+
+/// The executable the menu entries start: the windowless one when it is
+/// installed next to this one.
+#[cfg(windows)]
+pub fn gui_exe() -> std::io::Result<std::path::PathBuf> {
     let current = std::env::current_exe()?;
     let windowless = current.with_file_name("sftp-foldersw.exe");
     Ok(if windowless.is_file() {
@@ -40,53 +48,56 @@ pub fn register(mount_point: &str, config: &Path) -> std::io::Result<()> {
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;
 
+    use sf_menu::{BACKGROUND_CLSID, ITEM_CLSID};
+
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    remove_keys(&hkcu, &OLD_VERB_KEYS)?;
     let exe = gui_exe()?;
-    let add = |key: &str, label: &str, applies_to: String, args: &str| -> std::io::Result<()> {
+    let dll = std::env::current_exe()?.with_file_name("sf_menu.dll");
+    if !dll.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{} is missing", dll.display()),
+        ));
+    }
+    for (clsid, name) in [
+        (ITEM_CLSID, "SFTP Folders menu"),
+        (BACKGROUND_CLSID, "SFTP Folders folder menu"),
+    ] {
+        let (class, _) = hkcu.create_subkey(clsid_key(&clsid))?;
+        class.set_value("", &name)?;
+        // Read by the DLL.
+        class.set_value("Config", &config.display().to_string())?;
+        class.set_value("Exe", &exe.display().to_string())?;
+        let (server, _) = class.create_subkey("InprocServer32")?;
+        server.set_value("", &dll.display().to_string())?;
+        server.set_value("ThreadingModel", &"Apartment")?;
+    }
+    let add = |key: &str, clsid: &windows::core::GUID| -> std::io::Result<winreg::RegKey> {
         let (verb, _) = hkcu.create_subkey(key)?;
-        verb.set_value("", &label)?;
-        verb.set_value("AppliesTo", &applies_to)?;
-        let (command, _) = verb.create_subkey("command")?;
-        command.set_value(
-            "",
-            &format!(
-                r#""{}" --config "{}" {args}"#,
-                exe.display(),
-                config.display()
-            ),
-        )
+        verb.set_value("MUIVerb", &"SFTP Folders")?;
+        verb.set_value("ExplorerCommandHandler", &format!("{{{clsid:?}}}"))?;
+        Ok(verb)
     };
-    // Only for items whose parent folder is the drive's root.
-    add(
-        VERB_KEY,
-        "Connection settings...",
-        format!(r#"System.ItemFolderPathDisplay:="{mount_point}\""#),
-        r#"edit --path "%1""#,
+    // On icons the filter works, and spares loading the DLL for every
+    // folder elsewhere. In the background menu the DLL decides.
+    add(ITEM_VERB_KEY, &ITEM_CLSID)?.set_value(
+        "AppliesTo",
+        &format!(r#"System.ItemPathDisplay:~<"{mount_point}\""#),
     )?;
-    // For every folder in the drive (`~<` is "starts with").
-    add(
-        SSH_VERB_KEY,
-        "SSH here",
-        format!(r#"System.ItemPathDisplay:~<"{mount_point}\""#),
-        r#"ssh --window --path "%1""#,
-    )?;
-    // The background menus of every folder of the drive but its root,
-    // where `%V` is the open folder.
-    let inside = format!(
-        r#"System.ItemPathDisplay:~<"{mount_point}\" AND NOT System.ItemPathDisplay:="{mount_point}\""#
-    );
-    add(
-        SSH_BACKGROUND_VERB_KEY,
-        "SSH here",
-        inside.clone(),
-        r#"ssh --window --path "%V""#,
-    )?;
-    add(
-        PARENT_VERB_KEY,
-        "Go to parent",
-        inside,
-        r#"parent --path "%V""#,
-    )
+    add(BACKGROUND_VERB_KEY, &BACKGROUND_CLSID)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn remove_keys(hkcu: &winreg::RegKey, keys: &[&str]) -> std::io::Result<()> {
+    for key in keys {
+        match hkcu.delete_subkey_all(key) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -94,19 +105,15 @@ pub fn unregister() -> std::io::Result<()> {
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;
 
+    use sf_menu::{BACKGROUND_CLSID, ITEM_CLSID};
+
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    for key in [
-        VERB_KEY,
-        SSH_VERB_KEY,
-        SSH_BACKGROUND_VERB_KEY,
-        PARENT_VERB_KEY,
-    ] {
-        match hkcu.delete_subkey_all(key) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
-    }
-    Ok(())
+    remove_keys(&hkcu, &[ITEM_VERB_KEY, BACKGROUND_VERB_KEY])?;
+    remove_keys(&hkcu, &OLD_VERB_KEYS)?;
+    remove_keys(
+        &hkcu,
+        &[&clsid_key(&ITEM_CLSID), &clsid_key(&BACKGROUND_CLSID)],
+    )
 }
 
 // ---- Linux: GNOME Files (Nautilus) and KDE Dolphin ----

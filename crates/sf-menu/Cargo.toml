@@ -1,0 +1,25 @@
+[package]
+name = "sf-menu"
+description = "The Explorer context menu of sftp-folders, loaded into Explorer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "sf_menu"
+# The DLL Explorer loads, and a library for the program that registers it.
+crate-type = ["cdylib", "rlib"]
+
+[lints.rust]
+# The linker suggests marking the COM exports PRIVATE, which Rust's export
+# list cannot say; it changes nothing.
+linker_messages = "allow"
+
+[dependencies]
+serde.workspace = true
+toml.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+windows-core = "0.62"

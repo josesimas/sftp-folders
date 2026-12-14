@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/sf-config",
     "crates/sf-core",
+    "crates/sf-menu",
     "crates/sf-mount",
     "crates/sf-remote",
     "crates/sf-ui",
@@ -18,6 +19,7 @@ repository = "https://github.com/josesimas/sftp-folders"
 [workspace.dependencies]
 sf-config = { path = "crates/sf-config" }
 sf-core = { path = "crates/sf-core" }
+sf-menu = { path = "crates/sf-menu" }
 sf-mount = { path = "crates/sf-mount" }
 sf-remote = { path = "crates/sf-remote" }
 sf-ui = { path = "crates/sf-ui" }

@@ -18,31 +18,7 @@ use sf_config::{Profile, Protocol, SftpAuth};
 /// shell's status).
 const SSH_FAILED: i32 = 255;
 
-/// The connection a folder of the mounted drive belongs to, and the folder's
-/// path below the connection's root: `S:\Work\a\b` gives `("Work", ["a", "b"])`.
-pub fn locate(path: &Path, mount_point: &str) -> Option<(String, Vec<String>)> {
-    let sep = std::path::MAIN_SEPARATOR;
-    let path = path.to_str()?;
-    #[cfg(windows)]
-    let path = path.replace('/', "\\");
-    let mount = mount_point.trim_end_matches(sep);
-    let head = path.get(..mount.len())?;
-    let same = if cfg!(windows) {
-        head.eq_ignore_ascii_case(mount)
-    } else {
-        head == mount
-    };
-    let rest = path[mount.len()..].strip_prefix(sep)?;
-    if !same {
-        return None;
-    }
-    let mut parts = rest
-        .split(sep)
-        .filter(|part| !part.is_empty())
-        .map(str::to_owned);
-    let name = parts.next()?;
-    Some((name, parts.collect()))
-}
+pub use sf_menu::locate;
 
 /// The remote directory for `below` (folders under the connection's root),
 /// or `None` for the server's default directory.
@@ -287,37 +263,6 @@ mod tests {
         let mut p = Profile::new("Work", Protocol::Sftp, "example.com");
         p.username = "me".into();
         p
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn locates_folders_in_the_drive() {
-        assert_eq!(
-            locate(Path::new(r"S:\Work"), "S:"),
-            Some(("Work".into(), vec![]))
-        );
-        assert_eq!(
-            locate(Path::new(r"s:\Work\a b\c\"), "S:"),
-            Some(("Work".into(), vec!["a b".into(), "c".into()]))
-        );
-        assert_eq!(locate(Path::new(r"S:\"), "S:"), None);
-        assert_eq!(locate(Path::new(r"T:\Work"), "S:"), None);
-        assert_eq!(locate(Path::new(r"C:\Users"), "S:"), None);
-    }
-
-    #[cfg(not(windows))]
-    #[test]
-    fn locates_folders_in_the_drive() {
-        let mount = "/home/me/SFTP Folders";
-        assert_eq!(
-            locate(Path::new("/home/me/SFTP Folders/Work/a"), mount),
-            Some(("Work".into(), vec!["a".into()]))
-        );
-        assert_eq!(locate(Path::new("/home/me/SFTP Folders"), mount), None);
-        assert_eq!(
-            locate(Path::new("/home/me/SFTP FoldersX/Work"), mount),
-            None
-        );
     }
 
     #[test]

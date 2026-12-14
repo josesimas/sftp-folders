@@ -45,6 +45,11 @@
                     Description="Mount FTP and SFTP servers as a drive" />
         </File>
       </Component>
+      <!-- The "SFTP Folders" context menu, which Explorer loads. The program
+           registers it for the current user while the drive is mounted. -->
+      <Component>
+        <File Source="$(var.BinDir)\sf_menu.dll" />
+      </Component>
     </ComponentGroup>
 
     <Feature Id="Main" Title="SFTP Folders">

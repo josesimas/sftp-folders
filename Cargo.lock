@@ -4089,6 +4089,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sf-menu"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "toml",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+]
+
+[[package]]
 name = "sf-mount"
 version = "0.2.0"
 dependencies = [
@@ -4147,6 +4157,7 @@ dependencies = [
  "rpassword",
  "sf-config",
  "sf-core",
+ "sf-menu",
  "sf-mount",
  "sf-remote",
  "sf-ui",

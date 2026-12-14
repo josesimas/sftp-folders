@@ -37,17 +37,19 @@ In the mounted drive:
 - **Connect:** open a folder. You are asked for the password (or key passphrase,
   or one-time code) if one is needed, and can have it remembered in the system
   keychain. The first time a server is seen you are shown its key fingerprint.
-- **Settings:** right-click a root folder and choose *Connection settings...*
-  (on Windows 11 under *Show more options*). The dialog also deletes the
-  connection. Renaming the folder renames the connection.
-- **SSH:** right-click any folder of an SFTP connection and choose *SSH here*.
+- **The menu:** right-click a folder of the drive, or the empty space inside
+  one, and open *SFTP Folders* (on Windows 11 under *Show more options*, or
+  Shift+right-click). It holds the entries below that apply to that folder.
+- **Settings:** *Connection settings...* on a root folder. The dialog also
+  deletes the connection. Renaming the folder renames the connection.
+- **SSH:** *SSH here* on any folder of an SFTP connection.
   A terminal window opens with an SSH session using the connection's host,
   port, user and key, in the folder's remote directory. It needs the OpenSSH
   client (`ssh`), which is part of Windows 10/11. OpenSSH asks for the
   password itself; the one in the keychain is not passed to it. From a
   terminal: `sftp-folders ssh NAME`.
-- **Go to parent:** right-click the empty space inside a connection's folder
-  (Windows). In a subfolder it goes up one folder in the same window. In
+- **Go to parent:** *Go to parent* on the empty space inside a connection's
+  folder (Windows). In a subfolder it goes up one folder in the same window. In
   the connection's own folder it goes up on the server: the connection now
   starts in the parent directory (`/home/me` becomes `/home`), without
   reconnecting. The starting directory can be set back in *Connection
